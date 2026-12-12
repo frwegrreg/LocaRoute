@@ -1,0 +1,57 @@
+name: Build LocaRoute (unsigned IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for physical iPhone (unsigned)
+        run: |
+          xcodebuild \
+            -project LocaRoute.xcodeproj \
+            -scheme LocaRoute \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build
+
+      - name: Package unsigned IPA for Sideloadly
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/LocaRoute.app"
+          test -d "$APP_PATH"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/LocaRoute.app
+          cd build
+          /usr/bin/zip -qry LocaRoute-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocaRoute-unsigned-IPA
+          path: build/LocaRoute-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
