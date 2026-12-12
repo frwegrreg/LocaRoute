@@ -15,7 +15,7 @@ struct LocaRouteApp: App {
         WindowGroup {
             Group {
                 if showMap {
-                    RootView()
+                    MainTabView()
                 } else {
                     SetupFlowView(initialStep: SetupGate.initialStep(hasPairingFile: pairing.hasPairingFile)) {
                         SetupGate.markComplete()

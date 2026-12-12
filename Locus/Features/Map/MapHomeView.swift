@@ -86,7 +86,7 @@ struct MapHomeView: View {
                         }
                     }
                     if let sim = session.simulated {
-                        Annotation("Spoof", coordinate: sim) {
+                        Annotation("Live", coordinate: sim) {
                             ZStack {
                                 Circle().fill(LocusTheme.accent.opacity(0.25)).frame(width: 44, height: 44)
                                 Circle().fill(LocusTheme.accent).frame(width: 14, height: 14)
@@ -130,6 +130,12 @@ struct MapHomeView: View {
             if case .success(let urls) = result, let url = urls.first {
                 importGPX(url)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .locaOpenRoutePlanner)) { _ in
+            showRouteSheet = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .locaFocusSearch)) { _ in
+            searchFocused = true
         }
         .sheet(isPresented: $showRouteSheet) {
             RoutePlannerSheet(
@@ -186,7 +192,7 @@ struct MapHomeView: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Search places", text: $searchText)
+            TextField("Where to?", text: $searchText)
                 .textInputAutocapitalization(.words)
                 .focused($searchFocused)
                 .submitLabel(.search)

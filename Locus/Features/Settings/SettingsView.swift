@@ -6,12 +6,19 @@ struct SettingsView: View {
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
 
+    /// When hosted by the main tab bar, Settings is not a modal.
+    var embedded = false
+
     @State private var showImporter = false
     @State private var showPairOnDevice = false
-    @State private var showNameEasterEgg = false
+    @State private var showScenicRoute = false
     @State private var tunnelIP = TunnelConfig.targetIP
     @State private var localDevVPNInstalled = LocalDevVPN.isInstalled
     @Environment(\.scenePhase) private var scenePhase
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
 
     private var supportsOnDevicePairing: Bool {
         if #available(iOS 27.0, *) { return true }
@@ -57,11 +64,11 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Developer pairing")
+                    Text("Pairing")
                 } footer: {
                     Text(supportsOnDevicePairing
-                         ? "On iOS 27, use Pair on this iPhone — no computer. Locus advertises a pairable host; confirm the 6-digit code under Settings › Privacy & Security › Developer Mode › Pair with Host. On older iOS, import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). LiveContainer: enable Fix File Picker on Locus, or use Paste / Share → LiveContainer → Locus."
-                         : "Import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). If the file picker fails (common in LiveContainer), enable Fix File Picker on the app, share the file into LiveContainer → Locus, or copy the plist and use Paste.")
+                         ? "On iOS 27, use Pair on this iPhone — no computer. LocaRoute advertises a pairable host; confirm the 6-digit code under Settings › Privacy & Security › Developer Mode › Pair with Host. On older iOS, import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). LiveContainer: enable Fix File Picker on LocaRoute, or use Paste / Share → LiveContainer → LocaRoute."
+                         : "Import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). If the file picker fails (common in LiveContainer), enable Fix File Picker on the app, share the file into LiveContainer → LocaRoute, or copy the plist and use Paste.")
                 }
 
                 Section {
@@ -105,16 +112,19 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Version", value: appVersion)
                     LabeledContent("Engine", value: "idevice DVT location simulation")
-                    Text("Locus is free and open source (MIT). Location injection uses the MIT-licensed idevice FFI.")
+                    Text("LocaRoute is free and open source (MIT). Built on Locus by ChrisMack32. Location injection uses the MIT-licensed idevice FFI.")
                         .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("Your route, anywhere.")
+                        .font(.footnote.italic())
                         .foregroundStyle(.secondary)
                 }
 
                 Section {
                     Button {
-                        showNameEasterEgg = true
+                        showScenicRoute = true
                     } label: {
-                        Text("locus, n. — a place. From the Latin for where you are.")
+                        Text("There’s a scenic route hidden in here.")
                             .font(.footnote.italic())
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -128,10 +138,12 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") {
-                        TunnelConfig.setTargetIP(tunnelIP)
-                        dismiss()
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") {
+                            TunnelConfig.setTargetIP(tunnelIP)
+                            dismiss()
+                        }
                     }
                 }
             }
@@ -153,7 +165,7 @@ struct SettingsView: View {
                 PairOnDeviceView()
                     .environmentObject(pairing)
             }
-            .fullScreenCover(isPresented: $showNameEasterEgg) {
+            .fullScreenCover(isPresented: $showScenicRoute) {
                 LocusEasterEggView()
             }
             .onAppear {
@@ -171,10 +183,18 @@ struct SettingsView: View {
 struct PlacesView: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
+    @EnvironmentObject private var router: AppRouter
     @Environment(\.dismiss) private var dismiss
+
+    /// When hosted by the main tab bar, Saved is not a modal.
+    var embedded = false
 
     @State private var placeToRename: SavedPlace?
     @State private var renameText = ""
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
 
     var body: some View {
         NavigationStack {
@@ -220,10 +240,12 @@ struct PlacesView: View {
                     }
                 }
             }
-            .navigationTitle("Places")
+            .navigationTitle(embedded ? "Saved" : "Places")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .alert("Rename Favorite", isPresented: Binding(
@@ -249,7 +271,11 @@ struct PlacesView: View {
     private func placeButton(_ place: SavedPlace) -> some View {
         Button {
             session.teleport(to: place.coordinate, pairing: pairing)
-            dismiss()
+            if embedded {
+                router.showMap()
+            } else {
+                dismiss()
+            }
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(place.name).foregroundStyle(.primary)

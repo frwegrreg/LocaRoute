@@ -2,13 +2,13 @@
   "fill-specializations" : [
     {
       "value" : {
-        "solid" : "display-p3:0.88000,0.89000,0.91000,1.00000"
+        "solid" : "display-p3:0.03137,0.04706,0.06667,1.00000"
       }
     },
     {
       "appearance" : "dark",
       "value" : {
-        "solid" : "display-p3:0.02998,0.04497,0.04997,1.00000"
+        "solid" : "display-p3:0.01961,0.03137,0.04314,1.00000"
       }
     }
   ],
@@ -16,50 +16,18 @@
     {
       "layers" : [
         {
-          "image-name" : "PinRight.svg",
-          "name" : "Pin Right"
+          "image-name" : "Contours.svg",
+          "name" : "Contours"
         }
-      ],
-      "shadow" : {
-        "kind" : "layer-color",
-        "opacity" : 0.4
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.28
-      }
+      ]
     },
     {
       "layers" : [
         {
-          "image-name" : "PinLeft.svg",
-          "name" : "Pin Left"
+          "image-name" : "RouteR.svg",
+          "name" : "Route R"
         }
-      ],
-      "shadow" : {
-        "kind" : "layer-color",
-        "opacity" : 0.4
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.28
-      }
-    },
-    {
-      "layers" : [
-        {
-          "image-name" : "Loci.svg",
-          "name" : "Two Places"
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.25
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.2
-      }
+      ]
     }
   ],
   "supported-platforms" : {

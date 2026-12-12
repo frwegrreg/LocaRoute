@@ -4,28 +4,17 @@ import NetworkExtension
 struct RootView: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
-    @State private var showSettings = false
-    @State private var showPlaces = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        // Bottom chrome is a sibling overlay aligned to the bottom — no full-screen
-        // Spacer layer that can steal / pass map taps through the tray.
+        // Bottom chrome is a sibling overlay aligned to the bottom. Keeping it
+        // outside the map's layout bounds preserves MapProxy.convert accuracy.
         ZStack(alignment: .bottom) {
             MapHomeView()
 
-            BottomControlsView(
-                showSettings: $showSettings,
-                showPlaces: $showPlaces
-            )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-        }
-        .sheet(isPresented: $showPlaces) {
-            PlacesView()
+            DestinationDock()
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
         }
         .alert("LocaRoute", isPresented: Binding(
             get: { session.lastError != nil },
@@ -71,11 +60,11 @@ struct StatusBarView: View {
         case .connecting:
             return .status("Connecting…")
         case .active:
-            return .status("Spoofing")
+            return .status("Live")
         case .reconnecting:
             return .status("Reconnecting…")
         case .dropped(let reason):
-            return .status(reason.isEmpty ? "Disconnected" : "Disconnected — \(reason)")
+            return .status(reason.isEmpty ? "Live stopped" : "Live stopped — \(reason)")
         }
     }
 
@@ -84,12 +73,12 @@ struct StatusBarView: View {
         case .notSpoofing:
             return Color.primary.opacity(0.55)
         case .connectVPN:
-            return LocusTheme.statusWarn
+            return LocaTheme.statusWarn
         case .status:
             switch session.status {
-            case .active: return LocusTheme.statusGood
-            case .connecting, .reconnecting: return LocusTheme.statusWarn
-            case .dropped: return LocusTheme.statusBad
+            case .active: return LocaTheme.statusGood
+            case .connecting, .reconnecting: return LocaTheme.statusWarn
+            case .dropped: return LocaTheme.statusBad
             case .idle: return Color.primary.opacity(0.55)
             }
         }
@@ -97,7 +86,7 @@ struct StatusBarView: View {
 
     private var title: String {
         switch display {
-        case .notSpoofing: return "Not Spoofing"
+        case .notSpoofing: return "Live off"
         case .connectVPN: return "Connect LocalDevVPN"
         case .status(let text): return text
         }
@@ -144,13 +133,14 @@ struct StatusBarView: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
+                .lineLimit(1)
 
             Spacer(minLength: 8)
 
             if case .connectVPN = display {
                 Image(systemName: "lock.shield.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(LocusTheme.accent)
+                    .foregroundStyle(LocaTheme.route)
             } else if case .active = session.status, let sim = session.simulated {
                 Text(String(format: "%.4f, %.4f", sim.latitude, sim.longitude))
                     .font(.caption.monospaced())
@@ -161,7 +151,7 @@ struct StatusBarView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .locusGlass(.clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .locaGlass(.clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
@@ -170,13 +160,23 @@ struct StatusBarView: View {
     }
 }
 
-struct BottomControlsView: View {
+/// Destination-first bottom card. Replaces the old multi-row mode tray while
+/// keeping every action reachable: teleport, stop, joystick, and search.
+struct DestinationDock: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
-    @Binding var showSettings: Bool
-    @Binding var showPlaces: Bool
 
-    private let trayShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+    private let dockShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+
+    private var pinName: String? {
+        guard let pin = session.pin else { return nil }
+        let matches: (SavedPlace) -> Bool = { place in
+            abs(place.latitude - pin.latitude) < 0.00001 &&
+            abs(place.longitude - pin.longitude) < 0.00001
+        }
+        return session.favorites.first(where: matches)?.name
+            ?? session.recents.first(where: matches)?.name
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -188,121 +188,183 @@ struct BottomControlsView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
-            HStack(spacing: 8) {
-                ForEach(TravelMode.allCases) { mode in
-                    let selected = session.travelMode == mode
-                    Button {
-                        session.travelMode = mode
-                    } label: {
-                        Image(systemName: mode.icon)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(selected ? .black : .primary)
-                            .frame(width: 44, height: 40)
-                            .background(
-                                Capsule().fill(selected ? LocusTheme.accent : Color.primary.opacity(0.08))
-                            )
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+            VStack(spacing: 12) {
+                if session.hasPendingTeleport {
+                    pendingRow
+                } else {
+                    destinationHeader
+                    actionRow
                 }
-                Spacer(minLength: 0)
             }
+            .padding(14)
+            .locaGlass(.regular, in: dockShape)
+            // Whole dock absorbs taps so near-misses don't fall through to the map.
+            .contentShape(dockShape)
+        }
+    }
 
-            HStack(spacing: 10) {
-                trayIcon("gearshape.fill") { showSettings = true }
-                trayIcon("star.fill") { showPlaces = true }
+    @ViewBuilder
+    private var destinationHeader: some View {
+        if let pin = session.pin {
+            HStack(spacing: 12) {
+                Image(systemName: "mappin.and.ellipse")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(LocaTheme.signal)
+                    .frame(width: 38, height: 38)
+                    .background(LocaTheme.signal.opacity(0.14), in: Circle())
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pinName ?? "Dropped pin")
+                        .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
+                    Text(String(format: "%.5f, %.5f", pin.latitude, pin.longitude))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
 
                 Button {
-                    if session.joystickActive {
-                        session.stopJoystick()
-                    } else {
-                        session.startJoystick(pairing: pairing)
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        session.pin = nil
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "dot.circle.and.hand.point.up.left.fill")
-                        Text(session.joystickActive ? "On" : "Joy")
-                            .lineLimit(1)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(session.joystickActive ? .black : .primary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(
-                        Capsule().fill(session.joystickActive ? LocusTheme.accentSecondary : Color.primary.opacity(0.08))
-                    )
-                    .contentShape(Capsule())
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear destination")
+            }
+        } else if session.isSpoofing, let sim = session.simulated {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(LocaTheme.route)
+                    .frame(width: 9, height: 9)
+                    .shadow(color: LocaTheme.route.opacity(0.8), radius: 5)
 
-                if session.isSpoofing {
-                    Button {
-                        session.stop(pairing: pairing)
-                    } label: {
-                        Text("Stop")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(minWidth: 72)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 8)
-                            .background(Capsule().fill(LocusTheme.danger))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Button {
-                        guard let pin = session.pin else {
-                            session.lastError = "Tap the map to drop a pin first."
-                            return
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Live location")
+                        .font(.subheadline.weight(.bold))
+                    Text(String(format: "%.5f, %.5f", sim.latitude, sim.longitude))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 0)
+            }
+        } else {
+            HStack(spacing: 12) {
+                Image(systemName: "location.north.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(LocaTheme.route)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Where to?")
+                        .font(.headline)
+                    Text("Search a place or tap the map.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var actionRow: some View {
+        HStack(spacing: 8) {
+            joystickButton
+
+            if session.isSpoofing {
+                if let pin = session.pin {
+                    LocaActionButton(
+                        title: "Move here",
+                        icon: "location.fill",
+                        isLoading: session.isBusy
+                    ) {
                         session.teleport(to: pin, pairing: pairing)
-                    } label: {
-                        Text("Teleport")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.black)
-                            .frame(minWidth: 96)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 10)
-                            .background(Capsule().fill(LocusTheme.accent))
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .disabled(session.isBusy)
+                }
+
+                returnButton
+            } else if let pin = session.pin {
+                LocaActionButton(
+                    title: "Teleport here",
+                    icon: "location.fill",
+                    isLoading: session.isBusy
+                ) {
+                    session.teleport(to: pin, pairing: pairing)
+                }
+            } else {
+                LocaActionButton(
+                    title: "Choose a destination",
+                    icon: "magnifyingglass",
+                    role: .secondary
+                ) {
+                    NotificationCenter.default.post(name: .locaFocusSearch, object: nil)
                 }
             }
         }
-        .padding(14)
-        .locusGlass(.regular, in: trayShape)
-        // Whole tray absorbs taps so near-misses don't fall through to the map.
-        .contentShape(trayShape)
     }
 
-    private func trayIcon(_ systemName: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.primary.opacity(0.08)))
+    private var joystickButton: some View {
+        LocaIconButton(
+            systemName: "dot.circle.and.hand.point.up.left.fill",
+            accessibilityLabel: session.joystickActive ? "Stop joystick" : "Start joystick",
+            active: session.joystickActive
+        ) {
+            if session.joystickActive {
+                session.stopJoystick()
+            } else {
+                session.startJoystick(pairing: pairing)
+            }
+        }
+    }
+
+    private var returnButton: some View {
+        Button {
+            session.stop(pairing: pairing)
+        } label: {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.body.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 46, height: 46)
+                .background(LocaTheme.alert, in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .disabled(session.isBusy)
+        .opacity(session.isBusy ? 0.45 : 1)
+        .accessibilityLabel("Return to real location")
     }
-}
 
-struct IconButton: View {
-    let systemName: String
-    let action: () -> Void
+    private var pendingRow: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+                .tint(LocaTheme.route)
 
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.body.weight(.semibold))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Waiting for LocalDevVPN")
+                    .font(.subheadline.weight(.bold))
+                Text("LocaRoute resumes when the tunnel is ready.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 4)
+
+            Button("Cancel") {
+                session.cancelPendingTeleport()
+            }
+            .font(.caption.weight(.bold))
+            .foregroundStyle(LocaTheme.alert)
         }
-        .buttonStyle(.plain)
-        .locusGlass(.interactive, in: Circle())
-        .foregroundStyle(.primary)
     }
 }

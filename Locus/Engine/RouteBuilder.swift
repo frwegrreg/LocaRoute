@@ -84,7 +84,7 @@ enum GPXCodec {
         return coords
     }
 
-    static func export(_ coordinates: [CLLocationCoordinate2D], name: String = "Locus Route") -> String {
+    static func export(_ coordinates: [CLLocationCoordinate2D], name: String = "LocaRoute Route") -> String {
         var body = """
         <?xml version="1.0" encoding="UTF-8"?>
         <gpx version="1.1" creator="LocaRoute" xmlns="http://www.topografix.com/GPX/1/1">

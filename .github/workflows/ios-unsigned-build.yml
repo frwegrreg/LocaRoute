@@ -3,7 +3,7 @@ name: Build LocaRoute (unsigned IPA)
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, redesign/phase-1-shell ]
 
 permissions:
   contents: read

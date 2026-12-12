@@ -236,7 +236,7 @@ struct PairOnDeviceView: View {
                 switch host.phase {
                 case .awaitingPIN: return "Type the code above into the second Settings prompt."
                 case .deviceConnected: return "Connected — code coming next."
-                default: return "Waiting for iOS to connect… don’t force-quit Locus."
+                default: return "Waiting for iOS to connect… don’t force-quit LocaRoute."
                 }
             }())
                 .font(.caption)

@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// First-run walkthrough: welcome → pairing → LocalDevVPN → map.
-/// Skipped when `SetupGate.isComplete` (see `LocusApp`).
+/// Skipped when `SetupGate.isComplete` (see `LocaRouteApp`).
 struct SetupFlowView: View {
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
@@ -174,9 +174,9 @@ struct SetupFlowView: View {
             Spacer(minLength: 24)
 
             VStack(spacing: 20) {
-                Image(systemName: "location.north.circle.fill")
-                    .font(.system(size: 64, weight: .light))
-                    .foregroundStyle(LocusTheme.accent)
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.system(size: 60, weight: .semibold))
+                    .foregroundStyle(LocaTheme.routeGradient)
                     .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: appear)
                     .opacity(appear ? 1 : 0)
                     .scaleEffect(appear ? 1 : 0.85)
@@ -186,8 +186,12 @@ struct SetupFlowView: View {
                         .font(.system(size: 48, weight: .bold, design: .rounded))
                         .tracking(-0.5)
 
-                    Text("Teleport your location.\nNo computer required.")
-                        .font(.title3)
+                    Text("Your route, anywhere.")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(LocaTheme.route)
+
+                    Text("Change your iPhone’s location in a tap.\nNo computer required.")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -327,7 +331,7 @@ struct SetupFlowView: View {
                         tipRow(systemImage: "arrow.down.app.fill", title: "Install", detail: "Get LocalDevVPN from the App Store.")
                         tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Open it and turn the VPN on. Leave the default IP alone.")
                     }
-                    tipRow(systemImage: "wifi", title: "First connection may need Wi‑Fi", detail: "The current Locus tunnel setup may require Wi‑Fi for the first teleport. Once established, the active session can continue over cellular.")
+                    tipRow(systemImage: "wifi", title: "First connection may need Wi‑Fi", detail: "The current LocaRoute tunnel setup may require Wi‑Fi for the first teleport. Once established, the active session can continue over cellular.")
                 }
                 .padding(18)
                 .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -423,7 +427,7 @@ enum SetupGate {
     }
 
     /// Already paired *during* this walkthrough → LocalDevVPN page.
-    /// Fresh install → welcome. Already-paired upgrades are handled in `LocusApp`.
+    /// Fresh install → welcome. Already-paired upgrades are handled in `LocaRouteApp`.
     static func initialStep(hasPairingFile: Bool) -> SetupFlowView.Step {
         if hasPairingFile, isInProgress { return .vpn }
         return .welcome
